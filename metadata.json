@@ -1,0 +1,6 @@
+{
+  "name": "CinéBox",
+  "description": "Plateforme de streaming cinéma et séries en VF, VO et VOSTFR avec lecteur vidéo HD, sous-titres synchronisés, reprise de lecture et bibliothèque personnelle.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

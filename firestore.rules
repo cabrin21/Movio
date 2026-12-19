@@ -1,0 +1,205 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared hardened primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUrl(url) {
+      return url is string && url.size() <= 1000 && (url.size() == 0 || url.matches('^https://.*'));
+    }
+
+    function isRequiredHttpsUrl(url) {
+      return url is string && url.size() >= 8 && url.size() <= 1000 && url.matches('^https://.*');
+    }
+
+    function isValidVersion(v) {
+      return v is string && v in ['VF', 'VO', 'VOSTFR'];
+    }
+
+    function isValidSubtitle(s) {
+      return s is string && s in ['off', 'fr', 'en'];
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'preferredVersion', 'preferredSubtitle', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'preferredVersion', 'preferredSubtitle', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && isValidVersion(data.preferredVersion)
+        && isValidSubtitle(data.preferredSubtitle)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: WatchlistItem
+    function isValidWatchlistItem(data, userId, itemId) {
+      return data.keys().hasAll(['userId', 'mediaId', 'title', 'addedAt'])
+        && data.keys().hasOnly(['userId', 'mediaId', 'title', 'addedAt'])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid
+        && data.mediaId is string && isValidId(data.mediaId) && data.mediaId == itemId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.addedAt is timestamp;
+    }
+
+    // Validation Blueprint: PlaybackProgress
+    function isValidPlaybackProgress(data, userId, mediaId) {
+      return data.keys().hasAll(['userId', 'mediaId', 'positionSec', 'durationSec', 'version', 'subtitle', 'completed', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'mediaId', 'episodeId', 'positionSec', 'durationSec', 'version', 'subtitle', 'completed', 'updatedAt'])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid
+        && data.mediaId is string && isValidId(data.mediaId) && data.mediaId == mediaId
+        && (!('episodeId' in data) || (data.episodeId is string && data.episodeId.size() <= 64))
+        && (data.positionSec is int || data.positionSec is float) && data.positionSec >= 0 && data.positionSec <= 86400
+        && (data.durationSec is int || data.durationSec is float) && data.durationSec >= 0 && data.durationSec <= 86400
+        && isValidVersion(data.version)
+        && isValidSubtitle(data.subtitle)
+        && data.completed is bool
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: CustomLibraryItem
+    function isValidCustomLibraryItem(data, userId, itemId) {
+      return data.keys().hasAll([
+          'userId', 'id', 'title', 'synopsis', 'type', 'genre',
+          'year', 'durationMin', 'director', 'versions', 'streamUrlVo',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'id', 'title', 'synopsis', 'type', 'genre',
+          'year', 'durationMin', 'director', 'versions', 'streamUrlVo',
+          'streamUrlVf', 'subtitleFrUrl', 'posterUrl', 'accentHex',
+          'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid
+        && data.id is string && isValidId(data.id) && data.id == itemId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.synopsis is string && data.synopsis.size() <= 1200
+        && data.type is string && data.type in ['movie', 'series']
+        && data.genre is string && data.genre.size() >= 1 && data.genre.size() <= 40
+        && (data.year is int || data.year is float) && data.year >= 1900 && data.year <= 2035
+        && (data.durationMin is int || data.durationMin is float) && data.durationMin >= 1 && data.durationMin <= 999
+        && data.director is string && data.director.size() <= 100
+        && data.versions is list && data.versions.size() >= 1 && data.versions.size() <= 3
+        && data.versions[0] is string && data.versions.hasOnly(['VF', 'VO', 'VOSTFR'])
+        && isRequiredHttpsUrl(data.streamUrlVo)
+        && (!('streamUrlVf' in data) || isValidUrl(data.streamUrlVf))
+        && (!('subtitleFrUrl' in data) || isValidUrl(data.subtitleFrUrl))
+        && (!('posterUrl' in data) || isValidUrl(data.posterUrl))
+        && (!('accentHex' in data) || (data.accentHex is string && data.accentHex.size() <= 10))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Users collection (private preferences, owner only)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredVersion', 'preferredSubtitle', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(userId) && isOwner(userId);
+
+      // Watchlist subcollection
+      match /watchlist/{itemId} {
+        allow get: if isValidId(userId) && isValidId(itemId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isOwner(userId)
+          && isValidWatchlistItem(incoming(), userId, itemId)
+          && incoming().addedAt == request.time;
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(userId) && isValidId(itemId) && isOwner(userId);
+      }
+
+      // Playback progress subcollection
+      match /progress/{mediaId} {
+        allow get: if isValidId(userId) && isValidId(mediaId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(mediaId)
+          && isOwner(userId)
+          && isValidPlaybackProgress(incoming(), userId, mediaId)
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(mediaId)
+          && isOwner(userId)
+          && isValidPlaybackProgress(incoming(), userId, mediaId)
+          && incoming().userId == existing().userId
+          && incoming().mediaId == existing().mediaId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['episodeId', 'positionSec', 'durationSec', 'version', 'subtitle', 'completed', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(mediaId) && isOwner(userId);
+      }
+
+      // Personal custom media library subcollection
+      match /library/{itemId} {
+        allow get: if isValidId(userId) && isValidId(itemId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isOwner(userId)
+          && isValidCustomLibraryItem(incoming(), userId, itemId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isOwner(userId)
+          && isValidCustomLibraryItem(incoming(), userId, itemId)
+          && incoming().userId == existing().userId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'synopsis', 'type', 'genre', 'year', 'durationMin',
+            'director', 'versions', 'streamUrlVo', 'streamUrlVf',
+            'subtitleFrUrl', 'posterUrl', 'accentHex', 'updatedAt'
+          ]);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(itemId) && isOwner(userId);
+      }
+    }
+  }
+}

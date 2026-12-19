@@ -1,0 +1,225 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user streaming preferences stored without PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "preferredVersion": {
+          "type": "string",
+          "enum": ["VF", "VO", "VOSTFR"]
+        },
+        "preferredSubtitle": {
+          "type": "string",
+          "enum": ["off", "fr", "en"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "preferredVersion", "preferredSubtitle", "createdAt", "updatedAt"]
+    },
+    "WatchlistItem": {
+      "title": "WatchlistItem",
+      "description": "A movie or series saved to the user's personal watchlist.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mediaId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "addedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "mediaId", "title", "addedAt"]
+    },
+    "PlaybackProgress": {
+      "title": "PlaybackProgress",
+      "description": "Resume playback state for a film or series episode.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mediaId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "episodeId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "positionSec": {
+          "type": "number"
+        },
+        "durationSec": {
+          "type": "number"
+        },
+        "version": {
+          "type": "string",
+          "enum": ["VF", "VO", "VOSTFR"]
+        },
+        "subtitle": {
+          "type": "string",
+          "enum": ["off", "fr", "en"]
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "mediaId", "positionSec", "durationSec", "version", "subtitle", "completed", "updatedAt"]
+    },
+    "CustomLibraryItem": {
+      "title": "CustomLibraryItem",
+      "description": "User-added legal MP4, WebM, or HLS stream with optional VF and VO sources.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "synopsis": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "type": {
+          "type": "string",
+          "enum": ["movie", "series"]
+        },
+        "genre": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "year": {
+          "type": "number"
+        },
+        "durationMin": {
+          "type": "number"
+        },
+        "director": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "versions": {
+          "type": "array"
+        },
+        "streamUrlVo": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 1000
+        },
+        "streamUrlVf": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "subtitleFrUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "posterUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "accentHex": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "id",
+        "title",
+        "synopsis",
+        "type",
+        "genre",
+        "year",
+        "durationMin",
+        "director",
+        "versions",
+        "streamUrlVo",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Private user streaming preferences."
+    },
+    "/users/{userId}/watchlist/{itemId}": {
+      "schema": { "$ref": "WatchlistItem" },
+      "description": "User's saved watchlist items."
+    },
+    "/users/{userId}/progress/{mediaId}": {
+      "schema": { "$ref": "PlaybackProgress" },
+      "description": "User's playback resume positions."
+    },
+    "/users/{userId}/library/{itemId}": {
+      "schema": { "$ref": "CustomLibraryItem" },
+      "description": "User's custom added legal video streams (VF/VO)."
+    }
+  }
+}
